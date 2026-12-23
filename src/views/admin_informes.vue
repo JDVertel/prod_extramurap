@@ -34,23 +34,24 @@
                         <option value="2">Actividades</option>
                         <option value="3">Facturación</option>
                         <option value="4">Profesionales</option>
+                        <option value="5">Usuarios</option>
                     </select>
                     <br>
 
                 </div>
 
-                <div class="col-6 col-md-2" v-if="tipoinforme == '1' || tipoinforme == '2' || tipoinforme == '3' || tipoinforme == '4'">
+                <div class="col-6 col-md-2" v-if="tipoinforme == '1' || tipoinforme == '2' || tipoinforme == '3' || tipoinforme == '4' || tipoinforme == '5'">
                     <label for="fechaInicio" class="form-label">Fecha de Inicio</label>
                     <input type="date" id="fechaInicio" class="form-control" v-model="fechaInicio" required />
                 </div>
-                <div class="col-6 col-md-2" v-if="tipoinforme == '1' || tipoinforme == '2' || tipoinforme == '3' || tipoinforme == '4'">
+                <div class="col-6 col-md-2" v-if="tipoinforme == '1' || tipoinforme == '2' || tipoinforme == '3' || tipoinforme == '4' || tipoinforme == '5'">
                     <label for="fechaFin" class="form-label">Fecha de Fin</label>
                     <input type="date" id="fechaFin" class="form-control" v-model="fechaFin" required />
                 </div>
-                <div class="col-12 col-md-3" v-if="tipoinforme == '1' || tipoinforme == '2' || tipoinforme == '3' || tipoinforme == '4'">
+                <div class="col-12 col-md-3" v-if="tipoinforme == '1' || tipoinforme == '2' || tipoinforme == '3' || tipoinforme == '4' || tipoinforme == '5'">
                     <label for="convenioInforme" class="form-label">Convenio</label>
                     <select id="convenioInforme" class="form-select" v-model="convenioInforme">
-                        <option value="">Todos</option>
+                        <option value="">{{ tipoinforme == '5' ? 'Seleccione convenio' : 'Todos' }}</option>
                         <option v-for="conv in conveniosDisponibles" :key="conv" :value="conv">{{ conv }}</option>
                     </select>
                 </div>
@@ -127,7 +128,7 @@
                         </option>
                     </select>
                 </div>
-                <div class="col-12 col-md-2 mt-3" v-if="tipoinforme == '1' || tipoinforme == '2' || tipoinforme == '3' || tipoinforme == '4'">
+                <div class="col-12 col-md-2 mt-3" v-if="tipoinforme == '1' || tipoinforme == '2' || tipoinforme == '3' || tipoinforme == '4' || tipoinforme == '5'">
                     <button type="button" class="btn btn-warning mt-3 admin-informe-action" @click="generarInforme()">
                         <i class="bi bi-clipboard2-data h6"></i> Generar Informe
                     </button>
@@ -137,6 +138,7 @@
             <p v-if="mostrarFormulario && !tieneContenidoInforme && tipoinforme == '2'">*Todas las encuestas cerradas por la enfermera entre las fechas seleccionadas, con sus actividades y datos del paciente</p>
             <p v-if="mostrarFormulario && !tieneContenidoInforme && tipoinforme == '3'">*Cierres de facturación por paciente y actividades (CUPS) en el rango de fechas, filtrables por convenio y facturador</p>
             <p v-if="mostrarFormulario && !tieneContenidoInforme && tipoinforme == '4'">*Informe individual por profesional: seleccione rol, luego el profesional (escriba 3 letras o despliegue el listado). Incluye pacientes cerrados/abiertos, CUPS por actividad y cierres diarios. El PDF descarga el resumen general; Excel mantiene la tabla detallada.</p>
+            <p v-if="mostrarFormulario && !tieneContenidoInforme && tipoinforme == '5'">*Cantidad de pacientes atendidos en el convenio seleccionado dentro del rango (por fecha de visita, o fecha de la encuesta si no tiene visita). Cada paciente se cuenta una sola vez aunque tenga varias atenciones. Incluye agrupación y conteo por comuna, barrio y EPS.</p>
         <div class="informe-panel mt-3">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                 <h5 class="mb-0">{{ tituloListado }}</h5>
@@ -166,6 +168,175 @@
             <div v-if="mostrarPanelInformeProfesional && !datasetInformeProfesionales.hasData" class="alert alert-warning border py-4 text-center mb-4">
                 <i class="bi bi-inbox fs-3 d-block mb-2"></i>
                 <strong>{{ mensajeRangoSinDatos }}</strong>
+            </div>
+            <div v-if="mostrarInformeUsuarios" class="mb-4">
+                <div class="d-flex flex-wrap align-items-center gap-3 mb-3 admin-informe-export-bar">
+                    <button
+                        type="button"
+                        class="btn btn-outline-success admin-informe-action"
+                        :disabled="!informeUsuarios.pacientes.length"
+                        @click="exportarExcelUsuarios">
+                        <i class="bi bi-file-earmark-excel"></i> Exportar a Excel
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-outline-danger admin-informe-action"
+                        :disabled="!informeUsuarios.pacientes.length || !informeUsuarios.incluyeComunas"
+                        @click="exportarPdfUsuarios">
+                        <i class="bi bi-file-earmark-pdf"></i> Descargar PDF (resumen)
+                    </button>
+                    <span class="text-muted small">El PDF incluye el resumen por comuna, barrio y EPS (sin el listado de pacientes).</span>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-md-6 col-xl-3">
+                        <div class="metric-card">
+                            <div class="metric-label">Pacientes atendidos</div>
+                            <div class="metric-value">{{ informeUsuarios.resumen.totalPacientes }}</div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-6 col-xl-3">
+                        <div class="metric-card">
+                            <div class="metric-label">Atenciones (encuestas)</div>
+                            <div class="metric-value">{{ informeUsuarios.resumen.totalAtenciones }}</div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-6 col-xl-3">
+                        <div class="metric-card">
+                            <div class="metric-label">Comunas</div>
+                            <div class="metric-value">{{ informeUsuarios.porComuna.filter((c) => c.comuna !== 'Sin comuna').length }}</div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-6 col-xl-3">
+                        <div class="metric-card">
+                            <div class="metric-label">Barrios</div>
+                            <div class="metric-value">{{ informeUsuarios.porBarrio.filter((b) => b.barrio !== 'Sin barrio').length }}</div>
+                        </div>
+                    </div>
+                </div>
+                <div v-if="!informeUsuarios.pacientes.length" class="alert alert-warning border py-4 text-center">
+                    <i class="bi bi-inbox fs-3 d-block mb-2"></i>
+                    <strong>No se encontraron pacientes atendidos para el convenio en el rango seleccionado.</strong>
+                </div>
+                <div v-if="informeUsuarios.pacientes.length && !informeUsuarios.incluyeComunas" class="alert alert-danger">
+                    <i class="bi bi-exclamation-triangle me-1"></i>
+                    El servidor (API) no devolvió el conteo por comunas y barrios: está ejecutando una versión anterior.
+                    Reinicie el API para ver esta información.
+                </div>
+                <div v-if="informeUsuarios.pacientes.length && informeUsuarios.incluyeComunas" class="row g-3 mb-3">
+                    <div class="col-12 col-xl-6">
+                        <div class="chart-card">
+                            <h6 class="mb-1">Pacientes por comuna</h6>
+                            <div class="text-muted small mb-3">Cada comuna muestra debajo sus barrios (clic en la comuna para contraer). Un paciente atendido en varias comunas se cuenta en la de su atención más reciente.</div>
+                            <div class="table-responsive" style="max-height: 420px;">
+                                <table class="table table-sm mb-0">
+                                    <thead class="sticky-top bg-white">
+                                        <tr>
+                                            <th>Comuna / barrio</th>
+                                            <th class="text-end">Pacientes</th>
+                                            <th class="text-end">Atenciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template v-for="item in informeUsuarios.porComuna" :key="`comuna-${item.comuna}`">
+                                            <tr class="table-light" role="button" @click="toggleComunaUsuarios(item.comuna)">
+                                                <td class="fw-semibold">
+                                                    <i class="bi me-1" :class="comunasUsuariosCerradas[item.comuna] ? 'bi-chevron-right' : 'bi-chevron-down'"></i>
+                                                    {{ item.comuna }}
+                                                    <span class="text-muted small">({{ item.barrios.length }} barrios)</span>
+                                                </td>
+                                                <td class="text-end fw-semibold">{{ item.totalPacientes }}</td>
+                                                <td class="text-end">{{ item.totalAtenciones }}</td>
+                                            </tr>
+                                            <template v-if="!comunasUsuariosCerradas[item.comuna]">
+                                                <tr v-for="b in item.barrios" :key="`comuna-${item.comuna}-barrio-${b.barrio}`">
+                                                    <td class="ps-4">{{ b.barrio }}</td>
+                                                    <td class="text-end">{{ b.totalPacientes }}</td>
+                                                    <td class="text-end">{{ b.totalAtenciones }}</td>
+                                                </tr>
+                                            </template>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-xl-6">
+                        <div class="chart-card">
+                            <h6 class="mb-3">Pacientes por barrio</h6>
+                            <div class="table-responsive" style="max-height: 420px;">
+                                <table class="table table-sm table-striped mb-0">
+                                    <thead class="sticky-top bg-white">
+                                        <tr>
+                                            <th>Barrio</th>
+                                            <th>Comuna</th>
+                                            <th class="text-end">Pacientes</th>
+                                            <th class="text-end">Atenciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="b in informeUsuarios.porBarrio" :key="`barrio-${b.comuna}-${b.barrio}`">
+                                            <td>{{ b.barrio }}</td>
+                                            <td>{{ b.comuna }}</td>
+                                            <td class="text-end">{{ b.totalPacientes }}</td>
+                                            <td class="text-end">{{ b.totalAtenciones }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div v-if="informeUsuarios.pacientes.length" class="row g-3">
+                    <div class="col-12 col-xl-4">
+                        <div class="chart-card">
+                            <h6 class="mb-3">Pacientes por EPS</h6>
+                            <table class="table table-sm table-striped mb-0">
+                                <thead>
+                                    <tr><th>EPS</th><th class="text-end">Pacientes</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="item in informeUsuarios.porEps" :key="`eps-${item.eps}`">
+                                        <td>{{ item.eps }}</td>
+                                        <td class="text-end">{{ item.total }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="col-12 col-xl-8">
+                        <div class="chart-card">
+                            <h6 class="mb-3">Pacientes atendidos</h6>
+                            <div class="table-responsive" style="max-height: 480px;">
+                                <table class="table table-sm table-hover mb-0">
+                                    <thead class="sticky-top bg-white">
+                                        <tr>
+                                            <th>Documento</th>
+                                            <th>Paciente</th>
+                                            <th>EPS</th>
+                                            <th>Comuna</th>
+                                            <th>Barrio</th>
+                                            <th>Primera atención</th>
+                                            <th>Última atención</th>
+                                            <th class="text-end">Atenciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="(pac, idx) in informeUsuarios.pacientes" :key="`pac-${pac.tipodoc}-${pac.numdoc}-${idx}`">
+                                            <td>{{ pac.tipodoc }} {{ pac.numdoc }}</td>
+                                            <td>{{ pac.pacienteNombre }}</td>
+                                            <td>{{ pac.eps }}</td>
+                                            <td>{{ pac.comuna }}</td>
+                                            <td>{{ pac.barrio }}</td>
+                                            <td>{{ formatearFechaCorta(pac.primeraAtencion) }}</td>
+                                            <td>{{ formatearFechaCorta(pac.ultimaAtencion) }}</td>
+                                            <td class="text-end">{{ pac.atenciones }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
             <div v-if="tieneDatosTabla && tipoinforme !== '4'" class="d-flex flex-wrap align-items-center gap-3 mb-3 admin-informe-export-bar">
                 <button type="button" class="btn btn-outline-success admin-informe-action" @click="exportarExcelFiltrado">
@@ -920,6 +1091,8 @@ export default {
             mostrarDropdownProfesional: false,
             indiceProfesionalResaltado: -1,
             facturadorInforme: "",
+            informeUsuarios: null,
+            comunasUsuariosCerradas: {},
             conveniosDisponibles: [...CONVENIOS_PROGRAMA],
             facturadoresDisponibles: [],
             facturadoresMap: {},
@@ -2545,6 +2718,299 @@ export default {
             pdfMake.createPdf(docDefinition).download(`informe_profesional_${profesionalSlug}_${rangoSlug}.pdf`);
         },
 
+        async exportarPdfUsuarios() {
+            const data = this.informeUsuarios;
+            if (!data?.pacientes?.length) {
+                this.$toast?.error?.("No hay datos para exportar.");
+                return;
+            }
+
+            const AZUL = "#1e3a8a";
+            const AZUL_CLARO = "#e8f1fb";
+            const GRIS = "#64748b";
+            const BARRA = "#2563eb";
+            const BARRA_ALT = "#0d9488";
+            const SIN_COMUNA = "Sin comuna";
+            const SIN_BARRIO = "Sin barrio";
+
+            const logoData = await this.getLogoForPdfProfesional();
+            const totalPacientes = Number(data.resumen.totalPacientes || 0);
+            const totalAtenciones = Number(data.resumen.totalAtenciones || 0);
+            const convenio = data.periodo?.convenio || this.convenioInforme || "";
+            const fechaInicio = this.formatearFechaCorta(data.periodo?.fechaInicio || this.fechaInicio);
+            const fechaFin = this.formatearFechaCorta(data.periodo?.fechaFin || this.fechaFin);
+            const generado = new Date().toLocaleString("es-CO");
+            const formatoNumero = (n) => Number(n || 0).toLocaleString("es-CO");
+            const porcentaje = (n, total) => (total ? `${((Number(n || 0) / total) * 100).toFixed(1)}%` : "0%");
+            const etiquetaComuna = (comuna) => (comuna === SIN_COMUNA ? comuna : `Comuna ${comuna}`);
+
+            const porComuna = data.porComuna || [];
+            const porBarrio = data.porBarrio || [];
+            const porEps = data.porEps || [];
+            const comunasIdentificadas = porComuna.filter((c) => c.comuna !== SIN_COMUNA);
+            const barriosIdentificados = porBarrio.filter((b) => b.barrio !== SIN_BARRIO);
+            const promedioAtenciones = totalPacientes ? (totalAtenciones / totalPacientes).toFixed(2) : "0";
+            const comunaLider = comunasIdentificadas[0];
+            const barrioLider = barriosIdentificados[0];
+
+            const encabezadoTabla = (textos, alineaciones = []) =>
+                textos.map((text, idx) => ({
+                    text,
+                    bold: true,
+                    color: "#ffffff",
+                    fillColor: AZUL,
+                    fontSize: 9,
+                    alignment: alineaciones[idx] || "left",
+                    margin: [2, 3, 2, 3],
+                }));
+
+            const barra = (valor, maximo, color = BARRA, ancho = 110) => {
+                const w = maximo ? Math.max(2, Math.round((Number(valor || 0) / maximo) * ancho)) : 0;
+                return {
+                    canvas: [
+                        { type: "rect", x: 0, y: 1, w: ancho, h: 8, r: 2, color: "#e2e8f0" },
+                        ...(w ? [{ type: "rect", x: 0, y: 1, w, h: 8, r: 2, color }] : []),
+                    ],
+                    margin: [0, 2, 0, 0],
+                };
+            };
+
+            const layoutTabla = {
+                hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0 : 0.5),
+                vLineWidth: () => 0,
+                hLineColor: () => "#cbd5e1",
+                paddingTop: () => 3,
+                paddingBottom: () => 3,
+                fillColor: (rowIndex) => (rowIndex > 0 && rowIndex % 2 === 0 ? "#f8fafc" : null),
+            };
+
+            const tarjeta = (label, valor, detalle = "") => ({
+                stack: [
+                    { text: label, fontSize: 8, color: GRIS, bold: true },
+                    { text: valor, fontSize: 20, bold: true, color: AZUL, margin: [0, 2, 0, 0] },
+                    detalle ? { text: detalle, fontSize: 7, color: GRIS } : { text: "" },
+                ],
+                fillColor: AZUL_CLARO,
+                margin: [8, 8, 8, 8],
+            });
+
+            // Tabla: pacientes por comuna
+            const maxComuna = Math.max(...porComuna.map((c) => c.totalPacientes), 0);
+            const tablaComunas = {
+                table: {
+                    headerRows: 1,
+                    widths: ["*", 55, 45, 55, 120],
+                    body: [
+                        encabezadoTabla(["Comuna", "Pacientes", "%", "Atenciones", "Distribución"], ["left", "right", "right", "right", "left"]),
+                        ...porComuna.map((c) => [
+                            { text: etiquetaComuna(c.comuna), bold: true },
+                            { text: formatoNumero(c.totalPacientes), alignment: "right" },
+                            { text: porcentaje(c.totalPacientes, totalPacientes), alignment: "right", color: GRIS },
+                            { text: formatoNumero(c.totalAtenciones), alignment: "right" },
+                            barra(c.totalPacientes, maxComuna),
+                        ]),
+                        [
+                            { text: "Total", bold: true, fillColor: AZUL_CLARO },
+                            { text: formatoNumero(totalPacientes), bold: true, alignment: "right", fillColor: AZUL_CLARO },
+                            { text: "100%", bold: true, alignment: "right", fillColor: AZUL_CLARO },
+                            { text: formatoNumero(totalAtenciones), bold: true, alignment: "right", fillColor: AZUL_CLARO },
+                            { text: "", fillColor: AZUL_CLARO },
+                        ],
+                    ],
+                },
+                layout: layoutTabla,
+                margin: [0, 0, 0, 14],
+            };
+
+            // Tabla: barrios agrupados por comuna
+            const filasBarriosPorComuna = [];
+            porComuna.forEach((c) => {
+                filasBarriosPorComuna.push([
+                    { text: `${etiquetaComuna(c.comuna)} — ${formatoNumero(c.totalPacientes)} pacientes · ${c.barrios.length} barrios`, colSpan: 4, bold: true, color: AZUL, fillColor: AZUL_CLARO },
+                    {}, {}, {},
+                ]);
+                c.barrios.forEach((b) => {
+                    filasBarriosPorComuna.push([
+                        { text: b.barrio, margin: [10, 0, 0, 0] },
+                        { text: formatoNumero(b.totalPacientes), alignment: "right" },
+                        { text: porcentaje(b.totalPacientes, c.totalPacientes), alignment: "right", color: GRIS },
+                        { text: formatoNumero(b.totalAtenciones), alignment: "right" },
+                    ]);
+                });
+            });
+            const tablaBarriosPorComuna = {
+                table: {
+                    headerRows: 1,
+                    dontBreakRows: true,
+                    widths: ["*", 60, 70, 60],
+                    body: [
+                        encabezadoTabla(["Barrio", "Pacientes", "% en comuna", "Atenciones"], ["left", "right", "right", "right"]),
+                        ...filasBarriosPorComuna,
+                    ],
+                },
+                layout: { ...layoutTabla, fillColor: () => null },
+                margin: [0, 0, 0, 14],
+            };
+
+            // Tabla: ranking de barrios (top 20; el detalle completo está en la sección 2)
+            const TOP_BARRIOS = 20;
+            const rankingBarrios = barriosIdentificados.slice(0, TOP_BARRIOS);
+            const maxBarrio = Math.max(...rankingBarrios.map((b) => b.totalPacientes), 0);
+            const tablaRankingBarrios = {
+                table: {
+                    headerRows: 1,
+                    dontBreakRows: true,
+                    widths: [22, "*", 70, 50, 40, 100],
+                    body: [
+                        encabezadoTabla(["#", "Barrio", "Comuna", "Pacientes", "%", "Distribución"], ["center", "left", "left", "right", "right", "left"]),
+                        ...rankingBarrios.map((b, idx) => [
+                            { text: String(idx + 1), alignment: "center", color: GRIS },
+                            { text: b.barrio },
+                            { text: etiquetaComuna(b.comuna), color: GRIS },
+                            { text: formatoNumero(b.totalPacientes), alignment: "right" },
+                            { text: porcentaje(b.totalPacientes, totalPacientes), alignment: "right", color: GRIS },
+                            barra(b.totalPacientes, maxBarrio, BARRA_ALT, 95),
+                        ]),
+                    ],
+                },
+                layout: layoutTabla,
+                margin: [0, 0, 0, 14],
+            };
+
+            // Tabla: EPS
+            const maxEps = Math.max(...porEps.map((e) => e.total), 0);
+            const tablaEps = {
+                table: {
+                    headerRows: 1,
+                    widths: ["*", 60, 50, 120],
+                    body: [
+                        encabezadoTabla(["EPS", "Pacientes", "%", "Distribución"], ["left", "right", "right", "left"]),
+                        ...porEps.map((e) => [
+                            { text: e.eps },
+                            { text: formatoNumero(e.total), alignment: "right" },
+                            { text: porcentaje(e.total, totalPacientes), alignment: "right", color: GRIS },
+                            barra(e.total, maxEps),
+                        ]),
+                    ],
+                },
+                layout: layoutTabla,
+                margin: [0, 0, 0, 14],
+            };
+
+            const hallazgos = [
+                `Se atendieron ${formatoNumero(totalPacientes)} pacientes únicos del convenio ${convenio}, con ${formatoNumero(totalAtenciones)} atenciones en total (${promedioAtenciones} por paciente).`,
+                comunaLider
+                    ? `La comuna con más pacientes atendidos es ${etiquetaComuna(comunaLider.comuna)}, con ${formatoNumero(comunaLider.totalPacientes)} pacientes (${porcentaje(comunaLider.totalPacientes, totalPacientes)}).`
+                    : null,
+                barrioLider
+                    ? `El barrio con más pacientes atendidos es ${barrioLider.barrio} (${etiquetaComuna(barrioLider.comuna)}), con ${formatoNumero(barrioLider.totalPacientes)} pacientes (${porcentaje(barrioLider.totalPacientes, totalPacientes)}).`
+                    : null,
+                porEps[0]
+                    ? `La EPS con mayor número de pacientes es ${porEps[0].eps}, con ${formatoNumero(porEps[0].total)} (${porcentaje(porEps[0].total, totalPacientes)}).`
+                    : null,
+            ].filter(Boolean);
+
+            const content = [
+                {
+                    columns: [
+                        logoData ? { ...this.buildPdfLogoNode(logoData, [70, 70]), width: 80 } : { text: "", width: 0 },
+                        {
+                            width: "*",
+                            stack: [
+                                { text: "INFORME DE USUARIOS ATENDIDOS", style: "header" },
+                                { text: `Convenio ${convenio}`, fontSize: 13, bold: true, color: AZUL },
+                                { text: `Periodo: ${fechaInicio} a ${fechaFin}`, style: "meta", margin: [0, 2, 0, 0] },
+                            ],
+                            margin: [0, 8, 0, 0],
+                        },
+                    ],
+                    columnGap: 10,
+                },
+                { canvas: [{ type: "line", x1: 0, y1: 6, x2: 523, y2: 6, lineWidth: 2, lineColor: AZUL }], margin: [0, 0, 0, 12] },
+                {
+                    table: {
+                        widths: ["*", "*", "*", "*"],
+                        body: [[
+                            tarjeta("PACIENTES ATENDIDOS", formatoNumero(totalPacientes), "pacientes únicos"),
+                            tarjeta("ATENCIONES", formatoNumero(totalAtenciones), `${promedioAtenciones} por paciente`),
+                            tarjeta("COMUNAS", formatoNumero(comunasIdentificadas.length), "con pacientes atendidos"),
+                            tarjeta("BARRIOS", formatoNumero(barriosIdentificados.length), "con pacientes atendidos"),
+                        ]],
+                    },
+                    layout: {
+                        hLineWidth: () => 0,
+                        vLineWidth: (i) => (i === 0 || i === 4 ? 0 : 6),
+                        vLineColor: () => "#ffffff",
+                    },
+                    margin: [0, 0, 0, 14],
+                },
+                { text: "Hallazgos principales", style: "subheader" },
+                { ul: hallazgos, fontSize: 9.5, lineHeight: 1.25, margin: [0, 0, 0, 14] },
+                { text: "1. Pacientes atendidos por comuna", style: "subheader", headlineLevel: 1 },
+                tablaComunas,
+                { text: "2. Pacientes atendidos por barrio, agrupados por comuna", style: "subheader", headlineLevel: 1 },
+                tablaBarriosPorComuna,
+                { text: `3. Los ${Math.min(TOP_BARRIOS, barriosIdentificados.length)} barrios con más pacientes atendidos`, style: "subheader", headlineLevel: 1 },
+                tablaRankingBarrios,
+                { text: "4. Pacientes atendidos por EPS", style: "subheader", headlineLevel: 1 },
+                tablaEps,
+                {
+                    table: {
+                        widths: ["*"],
+                        body: [[{
+                            stack: [
+                                { text: "Notas metodológicas", bold: true, fontSize: 9, color: AZUL, margin: [0, 0, 0, 4] },
+                                {
+                                    ul: [
+                                        "Fecha de atención: fecha de visita de la encuesta; si no tiene visita registrada se usa la fecha de la encuesta.",
+                                        "Paciente atendido: cada paciente (tipo y número de documento) se cuenta una sola vez en el periodo, aunque tenga varias atenciones.",
+                                        "Un paciente atendido en varias comunas o barrios se asigna a la comuna y barrio de su atención más reciente; las atenciones se cuentan donde ocurrieron, por lo que un barrio puede tener atenciones sin pacientes asignados.",
+                                        "Los porcentajes de comuna, barrio y EPS se calculan sobre el total de pacientes atendidos; el porcentaje en comuna, sobre los pacientes de esa comuna.",
+                                    ],
+                                    fontSize: 8,
+                                    color: "#475569",
+                                    lineHeight: 1.2,
+                                },
+                            ],
+                            fillColor: "#f8fafc",
+                            margin: [8, 8, 8, 8],
+                        }]],
+                    },
+                    layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => "#cbd5e1", vLineColor: () => "#cbd5e1" },
+                    unbreakable: true,
+                },
+            ];
+
+            const docDefinition = {
+                pageSize: "A4",
+                pageOrientation: "portrait",
+                pageMargins: [36, 36, 36, 46],
+                ...(logoData ? { background: this.buildPdfWatermark(logoData) } : {}),
+                info: { title: `Informe de usuarios atendidos - ${convenio}` },
+                // Evita títulos de sección huérfanos al final de una página.
+                pageBreakBefore: (nodo, siguientesEnPagina) => nodo.headlineLevel === 1 && siguientesEnPagina.length < 3,
+                content,
+                footer: (paginaActual, totalPaginas) => ({
+                    columns: [
+                        { text: `Informe de usuarios atendidos · ${convenio} · ${fechaInicio} a ${fechaFin}`, fontSize: 7, color: GRIS },
+                        { text: `Generado: ${generado}`, fontSize: 7, color: GRIS, alignment: "center" },
+                        { text: `Página ${paginaActual} de ${totalPaginas}`, fontSize: 7, color: GRIS, alignment: "right" },
+                    ],
+                    margin: [36, 16, 36, 0],
+                }),
+                styles: {
+                    header: { fontSize: 17, bold: true, color: "#0f172a" },
+                    subheader: { fontSize: 12, bold: true, margin: [0, 4, 0, 8], color: AZUL },
+                    meta: { fontSize: 9, color: "#475569" },
+                },
+                defaultStyle: { fontSize: 9 },
+            };
+
+            const convenioSlug = this.limpiarNombreArchivo(convenio);
+            const rangoSlug = [data.periodo?.fechaInicio, data.periodo?.fechaFin].filter(Boolean).join("_a_") || "sin_rango";
+            pdfMake.createPdf(docDefinition).download(`informe_usuarios_${convenioSlug}_${rangoSlug}.pdf`);
+        },
+
         copiarHtmlTabla() {
             const html = this.construirHtmlExportacion();
             const texto = this.construirTextoExportacion();
@@ -3073,6 +3539,32 @@ export default {
                         facturador: "",
                         rol: this.etiquetaRolProfesionalInforme(this.rolProfesionalInforme),
                     };
+                } else if (this.fechaInicio && this.fechaFin && this.tipoinforme == "5") {
+                    if (!String(this.convenioInforme || "").trim()) {
+                        this.$toast.error("Debe seleccionar un convenio para este informe");
+                        this.actualizarProgreso(0, "Preparando consulta...");
+                        this.cargandoInforme = false;
+                        return;
+                    }
+                    if (this.fechaInicio > this.fechaFin) {
+                        this.$toast.error("La fecha de inicio no puede ser mayor que la fecha fin");
+                        this.actualizarProgreso(0, "Preparando consulta...");
+                        this.cargandoInforme = false;
+                        return;
+                    }
+                    this.informeUsuarios = await informesApi.getPacientesAtendidosConvenio({
+                        fechaInicio: this.fechaInicio,
+                        fechaFin: this.fechaFin,
+                        convenio: this.convenioInforme,
+                    });
+                    consultaUsada = {
+                        tipo: "Usuarios",
+                        finicial: this.fechaInicio,
+                        ffinal: this.fechaFin,
+                        profesional: "",
+                        convenio: this.convenioInforme,
+                        facturador: "",
+                    };
                 } else {
                     this.$toast.error("Debe seleccionar tipo de informe y rango de fechas");
                     this.actualizarProgreso(0, "Preparando consulta...");
@@ -3080,7 +3572,9 @@ export default {
                     return;
                 }
 
-                if (this.tipoinforme === "3") {
+                if (this.tipoinforme === "5") {
+                    this.actualizarProgreso(55, "Calculando pacientes atendidos...");
+                } else if (this.tipoinforme === "3") {
                     this.actualizarProgreso(55, "Procesando cierres de facturación...");
                 } else if (this.tipoinforme === "4") {
                     this.actualizarProgreso(55, "Construyendo resumen de profesionales...");
@@ -3092,7 +3586,7 @@ export default {
                 if (consultaUsada) {
                     this.consultaActual = consultaUsada;
                 }
-                this.mostrarFormulario = this.tipoinforme === "4"
+                this.mostrarFormulario = this.tipoinforme === "4" || this.tipoinforme === "5"
                     ? false
                     : this.filasInformeTabla.length === 0;
                 this.actualizarProgreso(80, this.tipoinforme === "4" ? "Renderizando resumen..." : "Renderizando tabla...");
@@ -3108,6 +3602,66 @@ export default {
             } finally {
                 this.cargandoInforme = false;
             }
+        },
+
+        toggleComunaUsuarios(comuna) {
+            this.comunasUsuariosCerradas = {
+                ...this.comunasUsuariosCerradas,
+                [comuna]: !this.comunasUsuariosCerradas[comuna],
+            };
+        },
+
+        exportarExcelUsuarios() {
+            const data = this.informeUsuarios;
+            if (!data?.pacientes?.length) return;
+
+            const resumen = [
+                ["Informe de usuarios atendidos"],
+                ["Convenio", data.periodo?.convenio || this.convenioInforme],
+                ["Rango", `${this.formatearFechaCorta(data.periodo?.fechaInicio)} a ${this.formatearFechaCorta(data.periodo?.fechaFin)}`],
+                ["Pacientes atendidos", data.resumen.totalPacientes],
+                ["Atenciones (encuestas)", data.resumen.totalAtenciones],
+                [],
+                ["EPS", "Pacientes"],
+                ...data.porEps.map((item) => [item.eps, item.total]),
+            ];
+            const porComuna = data.porComuna.map((item) => ({
+                Comuna: item.comuna,
+                Pacientes: item.totalPacientes,
+                Atenciones: item.totalAtenciones,
+                Barrios: item.barrios.length,
+            }));
+            const porBarrio = data.porBarrio.map((item) => ({
+                Comuna: item.comuna,
+                Barrio: item.barrio,
+                Pacientes: item.totalPacientes,
+                Atenciones: item.totalAtenciones,
+            }));
+            const detalle = data.pacientes.map((pac) => ({
+                "Tipo documento": pac.tipodoc,
+                "Número documento": pac.numdoc,
+                Paciente: pac.pacienteNombre,
+                Sexo: pac.sexo,
+                EPS: pac.eps,
+                Régimen: pac.regimen,
+                Grupo: pac.grupo,
+                Convenio: pac.convenio,
+                Comuna: pac.comuna,
+                Barrio: pac.barrio,
+                "Primera atención": this.formatearFechaCorta(pac.primeraAtencion),
+                "Última atención": this.formatearFechaCorta(pac.ultimaAtencion),
+                Atenciones: pac.atenciones,
+            }));
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resumen), "Resumen");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(porComuna), "Por comuna");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(porBarrio), "Por barrio");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detalle), "Pacientes");
+
+            const convenioSlug = this.limpiarNombreArchivo(data.periodo?.convenio || this.convenioInforme);
+            const rango = [data.periodo?.fechaInicio, data.periodo?.fechaFin].filter(Boolean).join("_a_");
+            XLSX.writeFile(wb, `informe_usuarios_${convenioSlug}_${rango}.xlsx`);
         },
 
         parametrizarNuevoInforme() {
@@ -3128,6 +3682,8 @@ export default {
             this.mostrarDropdownProfesional = false;
             this.indiceProfesionalResaltado = -1;
             this.facturadorInforme = "";
+            this.informeUsuarios = null;
+            this.comunasUsuariosCerradas = {};
             this.progresoInforme = 0;
             this.mensajeProgreso = "Preparando consulta...";
             this.encuestasInforme = [];
@@ -3619,6 +4175,7 @@ export default {
             if (this.tipoinforme === "2") return "Listado de actividades";
             if (this.tipoinforme === "3") return "Listado de facturación";
             if (this.tipoinforme === "4") return "Informe individual de profesional";
+            if (this.tipoinforme === "5") return "Informe de usuarios atendidos";
             return "Listado de seguimiento";
         },
         filasFiltradasOrdenadas() {
@@ -3743,7 +4300,11 @@ export default {
             if (this.tipoinforme !== "3") return 0;
             return this.filasFiltradasOrdenadas.length;
         },
+        mostrarInformeUsuarios() {
+            return this.tipoinforme === "5" && !!this.informeUsuarios && !this.mostrarFormulario;
+        },
         tieneContenidoInforme() {
+            if (this.tipoinforme === "5") return this.mostrarInformeUsuarios;
             if (this.tipoinforme === "4") {
                 return this.mostrarPanelInformeProfesional || this.mostrarResumenProfesionales || this.tieneDatosTabla;
             }

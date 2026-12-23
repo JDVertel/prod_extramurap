@@ -23,6 +23,23 @@ export const informesApi = {
     };
   },
 
+  getPacientesAtendidosConvenio: async (params = {}) => {
+    const { data } = await http.get("/informes/pacientes-atendidos", { params });
+    return {
+      periodo: data?.periodo || {},
+      resumen: {
+        totalPacientes: Number(data?.resumen?.totalPacientes || 0),
+        totalAtenciones: Number(data?.resumen?.totalAtenciones || 0),
+      },
+      porEps: Array.isArray(data?.porEps) ? data.porEps : [],
+      porComuna: Array.isArray(data?.porComuna) ? data.porComuna : [],
+      porBarrio: Array.isArray(data?.porBarrio) ? data.porBarrio : [],
+      // false cuando el API en ejecución es una versión anterior sin agrupación territorial.
+      incluyeComunas: Array.isArray(data?.porComuna),
+      pacientes: Array.isArray(data?.pacientes) ? data.pacientes : [],
+    };
+  },
+
   getAsignacionesCupsBulk: async (encuestaIds = []) => {
     const ids = Array.from(
       new Set((encuestaIds || []).map((id) => String(id || "").trim()).filter(Boolean))
